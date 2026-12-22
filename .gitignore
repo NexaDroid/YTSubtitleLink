@@ -11,6 +11,7 @@ local.properties
 *.keystore
 *.jks
 *.apk
+!releases/*.apk
 *.aab
 *.ap_
 .DS_Store
