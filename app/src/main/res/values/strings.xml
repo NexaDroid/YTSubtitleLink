@@ -34,4 +34,16 @@
     <string name="btn_copy_text">Copy Text</string>
     <string name="btn_open_file">Open</string>
     <string name="btn_share_file">Share</string>
+    <string name="label_ai_editing">AI Video Editing Prompt</string>
+    <string name="subtitle_ai_editing">Pick best parts, hooks &amp; cuts with ChatGPT / Gemini / Claude</string>
+    <string name="hint_custom_ai_prompt">e.g. Find funny moments or strong hooks with exact timestamps…</string>
+    <string name="label_clip_count">Clips</string>
+    <string name="label_clip_length">Length</string>
+    <string name="label_ai_reply_lang">AI Reply</string>
+    <string name="label_smart_group">Smart-group lines (cleaner for AI)</string>
+    <string name="btn_copy_ai_prompt">Copy AI Prompt</string>
+    <string name="btn_share_to_ai">Share to AI</string>
+    <string name="btn_save_prompt_txt">Save Prompt TXT</string>
+    <string name="msg_ai_prompt_copied">AI editing prompt copied (~%1$d est. tokens)</string>
+    <string name="msg_preparing_prompt">Preparing AI editing prompt…</string>
 </resources>

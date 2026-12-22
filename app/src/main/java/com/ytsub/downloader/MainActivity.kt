@@ -27,6 +27,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import com.ytsub.downloader.core.AiEditingPromptBuilder
 import com.ytsub.downloader.core.FileSaver
 import com.ytsub.downloader.core.SubtitleConverter
 import com.ytsub.downloader.core.SubtitleLinkBuilder
@@ -61,14 +62,25 @@ class MainActivity : AppCompatActivity() {
     private var selectedFormat: SubtitleFormat = SubtitleFormat.SRT
     private var selectedTranslateLang: String? = null
     private var translationOptions: List<TranslationLanguage?> = listOf(null)
-    private var pendingDownloadTrack: CaptionTrack? = null
+    private var pendingStorageAction: (() -> Unit)? = null
+
+    private var selectedAiPreset: AiEditingPromptBuilder.EditingPreset =
+        AiEditingPromptBuilder.EditingPreset.VIRAL_SHORTS
+    private var selectedClipCount: Int = 5
+    private var selectedClipLength: AiEditingPromptBuilder.ClipLength =
+        AiEditingPromptBuilder.ClipLength.STANDARD_30_60
+    private var selectedAiLanguage: AiEditingPromptBuilder.OutputLanguage =
+        AiEditingPromptBuilder.OutputLanguage.HINGLISH
+
+    private var cachedCuesKey: String? = null
+    private var cachedCues: List<SubtitleConverter.Cue>? = null
 
     private val storagePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            val track = pendingDownloadTrack
-            pendingDownloadTrack = null
-            if (granted && track != null) {
-                executeDownload(track)
+            val action = pendingStorageAction
+            pendingStorageAction = null
+            if (granted && action != null) {
+                action()
             } else if (!granted) {
                 showSnackbar("Storage permission is required on Android 9 and below to save files.")
             }
@@ -84,6 +96,7 @@ class MainActivity : AppCompatActivity() {
 
         historyStore = HistoryStore(this)
         setupRecyclerViews()
+        setupAiEditingControls()
         setupListeners()
         refreshHistoryUi()
 
@@ -237,6 +250,115 @@ class MainActivity : AppCompatActivity() {
             historyStore.clear()
             refreshHistoryUi()
         }
+
+        binding.aiPresetChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            selectedAiPreset = when (checkedIds.firstOrNull()) {
+                R.id.chipPresetShorts -> AiEditingPromptBuilder.EditingPreset.VIRAL_SHORTS
+                R.id.chipPresetHighlights -> AiEditingPromptBuilder.EditingPreset.BEST_HIGHLIGHTS
+                R.id.chipPresetRoughCut -> AiEditingPromptBuilder.EditingPreset.ROUGH_CUT
+                R.id.chipPresetChapters -> AiEditingPromptBuilder.EditingPreset.CHAPTERS
+                R.id.chipPresetCustom -> AiEditingPromptBuilder.EditingPreset.CUSTOM
+                else -> AiEditingPromptBuilder.EditingPreset.VIRAL_SHORTS
+            }
+            updateAiPresetControlsVisibility()
+            refreshCachedPromptHint()
+        }
+
+        binding.smartGroupSwitch.setOnCheckedChangeListener { _, _ ->
+            refreshCachedPromptHint()
+        }
+
+        binding.copyAiPromptButton.setOnClickListener {
+            runWithAiPrompt { _, _, prompt ->
+                val tokens = AiEditingPromptBuilder.estimateTokens(prompt)
+                copyText(
+                    label = "AI video editing prompt",
+                    text = prompt,
+                    toastMessage = getString(R.string.msg_ai_prompt_copied, tokens)
+                )
+            }
+        }
+
+        binding.shareAiPromptButton.setOnClickListener {
+            runWithAiPrompt { video, track, prompt ->
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(
+                        Intent.EXTRA_SUBJECT,
+                        "AI Editing Prompt: ${video.title} (${track.languageCode})"
+                    )
+                    putExtra(Intent.EXTRA_TEXT, prompt)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Send prompt to AI app"))
+            }
+        }
+
+        binding.previewAiPromptButton.setOnClickListener {
+            runWithAiPrompt { _, track, prompt ->
+                showAiPromptPreviewDialog(track, prompt)
+            }
+        }
+
+        binding.saveAiPromptButton.setOnClickListener {
+            runWithStoragePermission {
+                runWithAiPrompt { video, track, prompt ->
+                    saveAiPromptFile(video, track, prompt)
+                }
+            }
+        }
+    }
+
+    private fun setupAiEditingControls() {
+        val counts = listOf(3, 5, 8, 10)
+        val countAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_dropdown_item_1line,
+            counts.map { "$it" }
+        )
+        binding.clipCountDropdown.setAdapter(countAdapter)
+        binding.clipCountDropdown.setText("$selectedClipCount", false)
+        binding.clipCountDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedClipCount = counts[position]
+            refreshCachedPromptHint()
+        }
+
+        val lengths = AiEditingPromptBuilder.ClipLength.entries
+        val lengthAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_dropdown_item_1line,
+            lengths.map { it.label }
+        )
+        binding.clipLengthDropdown.setAdapter(lengthAdapter)
+        binding.clipLengthDropdown.setText(selectedClipLength.label, false)
+        binding.clipLengthDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedClipLength = lengths[position]
+            refreshCachedPromptHint()
+        }
+
+        val languages = AiEditingPromptBuilder.OutputLanguage.entries
+        val langAdapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_dropdown_item_1line,
+            languages.map { it.label }
+        )
+        binding.aiLangDropdown.setAdapter(langAdapter)
+        binding.aiLangDropdown.setText(selectedAiLanguage.label, false)
+        binding.aiLangDropdown.setOnItemClickListener { _, _, position, _ ->
+            selectedAiLanguage = languages[position]
+            refreshCachedPromptHint()
+        }
+
+        updateAiPresetControlsVisibility()
+    }
+
+    private fun updateAiPresetControlsVisibility() {
+        val isCustom = selectedAiPreset == AiEditingPromptBuilder.EditingPreset.CUSTOM
+        val needsClipOptions =
+            selectedAiPreset == AiEditingPromptBuilder.EditingPreset.VIRAL_SHORTS ||
+                selectedAiPreset == AiEditingPromptBuilder.EditingPreset.BEST_HIGHLIGHTS
+        binding.customAiPromptLayout.visibility = if (isCustom) View.VISIBLE else View.GONE
+        binding.clipCountLayout.visibility = if (needsClipOptions) View.VISIBLE else View.GONE
+        binding.clipLengthLayout.visibility = if (needsClipOptions) View.VISIBLE else View.GONE
     }
 
     private fun handleSharedIntent(intent: Intent?) {
@@ -278,6 +400,9 @@ class MainActivity : AppCompatActivity() {
     private fun displayResult(result: VideoCaptionsResult) {
         currentResult = result
         selectedTranslateLang = null
+        cachedCuesKey = null
+        cachedCues = null
+        binding.aiPromptHintText.visibility = View.GONE
 
         binding.videoCard.visibility = View.VISIBLE
         binding.videoTitleText.text = result.title
@@ -301,6 +426,7 @@ class MainActivity : AppCompatActivity() {
             selectedTrack = null
             binding.optionsCard.visibility = View.GONE
             binding.directLinkCard.visibility = View.GONE
+            binding.aiEditingCard.visibility = View.GONE
             binding.tracksCard.visibility = View.GONE
             showError(getString(R.string.error_no_tracks))
             return
@@ -329,6 +455,7 @@ class MainActivity : AppCompatActivity() {
         setupTranslationDropdown(result.translationLanguages)
         binding.optionsCard.visibility = View.VISIBLE
         binding.directLinkCard.visibility = View.VISIBLE
+        binding.aiEditingCard.visibility = View.VISIBLE
         binding.tracksCard.visibility = View.VISIBLE
         binding.tracksHeaderText.text = "${getString(R.string.label_available_tracks)} (${result.tracks.size})"
         binding.filterInputLayout.visibility = if (result.tracks.size > 4) View.VISIBLE else View.GONE
@@ -381,6 +508,7 @@ class MainActivity : AppCompatActivity() {
             binding.selectedTrackBadge.setBackgroundResource(R.drawable.bg_badge_manual)
             binding.selectedTrackBadge.setTextColor(ContextCompat.getColor(this, R.color.badge_manual_fg))
         }
+        refreshCachedPromptHint()
     }
 
     private fun currentDirectLink(): String? {
@@ -388,16 +516,189 @@ class MainActivity : AppCompatActivity() {
         return SubtitleLinkBuilder.buildDirectLink(track, selectedFormat, selectedTranslateLang)
     }
 
-    private fun requestDownload(track: CaptionTrack) {
+    private fun runWithStoragePermission(action: () -> Unit) {
         if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            pendingDownloadTrack = track
+            pendingStorageAction = action
             storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
             return
         }
-        executeDownload(track)
+        action()
+    }
+
+    private fun requestDownload(track: CaptionTrack) {
+        runWithStoragePermission { executeDownload(track) }
+    }
+
+    private fun currentCueCacheKey(track: CaptionTrack, translateLang: String?): String =
+        "${track.baseUrl}|${translateLang.orEmpty()}"
+
+    private fun currentPromptOptions(): AiEditingPromptBuilder.PromptOptions =
+        AiEditingPromptBuilder.PromptOptions(
+            preset = selectedAiPreset,
+            clipCount = selectedClipCount,
+            clipLength = selectedClipLength,
+            outputLanguage = selectedAiLanguage,
+            customInstruction = binding.customAiPromptEditText.text?.toString().orEmpty(),
+            groupCues = binding.smartGroupSwitch.isChecked,
+            includeVideoUrl = true
+        )
+
+    private fun refreshCachedPromptHint() {
+        val result = currentResult ?: return
+        val track = selectedTrack ?: return
+        val key = currentCueCacheKey(track, selectedTranslateLang)
+        val cues = cachedCues
+        if (cachedCuesKey != key || cues.isNullOrEmpty()) {
+            binding.aiPromptHintText.visibility = View.GONE
+            return
+        }
+        val options = currentPromptOptions()
+        val groupedCount = if (options.groupCues) {
+            AiEditingPromptBuilder.groupCues(cues).size
+        } else {
+            cues.size
+        }
+        val prompt = AiEditingPromptBuilder.buildPrompt(
+            video = result,
+            track = track,
+            rawCues = cues,
+            options = options,
+            translateToLang = selectedTranslateLang
+        )
+        val estTokens = AiEditingPromptBuilder.estimateTokens(prompt)
+        binding.aiPromptHintText.text =
+            "Ready • ${cues.size} cues → $groupedCount blocks • ~$estTokens est. tokens"
+        binding.aiPromptHintText.visibility = View.VISIBLE
+    }
+
+    private fun runWithAiPrompt(
+        onReady: (VideoCaptionsResult, CaptionTrack, String) -> Unit
+    ) {
+        val result = currentResult ?: return
+        val track = selectedTrack ?: return
+        val translateLang = selectedTranslateLang
+        val key = currentCueCacheKey(track, translateLang)
+        val options = currentPromptOptions()
+
+        val existingCues = if (cachedCuesKey == key) cachedCues else null
+        if (existingCues != null) {
+            val prompt = AiEditingPromptBuilder.buildPrompt(
+                video = result,
+                track = track,
+                rawCues = existingCues,
+                options = options,
+                translateToLang = translateLang
+            )
+            refreshCachedPromptHint()
+            onReady(result, track, prompt)
+            return
+        }
+
+        setLoading(true)
+        showSnackbar(getString(R.string.msg_preparing_prompt))
+
+        uiScope.launch {
+            try {
+                val cues = withContext(Dispatchers.IO) {
+                    val raw = YouTubeCaptionFetcher.downloadSubtitlePayload(track, "json3", translateLang)
+                    val parsed = SubtitleConverter.parseCues(raw)
+                    if (parsed.isEmpty()) {
+                        throw YouTubeCaptionFetcher.CaptionFetchException(
+                            "Could not parse subtitle timestamps for this track."
+                        )
+                    }
+                    parsed
+                }
+                cachedCuesKey = key
+                cachedCues = cues
+                refreshCachedPromptHint()
+                val prompt = AiEditingPromptBuilder.buildPrompt(
+                    video = result,
+                    track = track,
+                    rawCues = cues,
+                    options = options,
+                    translateToLang = translateLang
+                )
+                onReady(result, track, prompt)
+            } catch (e: Exception) {
+                showSnackbar("AI prompt failed: ${e.message ?: "Unknown error"}")
+            } finally {
+                setLoading(false)
+            }
+        }
+    }
+
+    private fun showAiPromptPreviewDialog(track: CaptionTrack, prompt: String) {
+        val dialogBinding = DialogPreviewBinding.inflate(layoutInflater)
+        val truncated = if (prompt.length > PREVIEW_CHAR_LIMIT) {
+            prompt.take(PREVIEW_CHAR_LIMIT) +
+                "\n\n… (preview truncated — tap Copy AI Prompt or Save TXT for the full prompt)"
+        } else {
+            prompt
+        }
+        dialogBinding.previewContentText.text = truncated
+        val tokens = AiEditingPromptBuilder.estimateTokens(prompt)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle("${selectedAiPreset.title} (~$tokens tok)")
+            .setView(dialogBinding.root)
+            .setPositiveButton(getString(R.string.btn_copy_ai_prompt)) { _, _ ->
+                copyText(
+                    label = "AI video editing prompt",
+                    text = prompt,
+                    toastMessage = getString(R.string.msg_ai_prompt_copied, tokens)
+                )
+            }
+            .setNeutralButton(getString(R.string.btn_share_to_ai)) { _, _ ->
+                val result = currentResult ?: return@setNeutralButton
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(
+                        Intent.EXTRA_SUBJECT,
+                        "AI Editing Prompt: ${result.title} (${track.languageCode})"
+                    )
+                    putExtra(Intent.EXTRA_TEXT, prompt)
+                }
+                startActivity(Intent.createChooser(shareIntent, "Send prompt to AI app"))
+            }
+            .setNegativeButton(getString(R.string.btn_close), null)
+            .show()
+    }
+
+    private fun saveAiPromptFile(
+        video: VideoCaptionsResult,
+        track: CaptionTrack,
+        prompt: String
+    ) {
+        val preset = selectedAiPreset
+        setLoading(true)
+        uiScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) {
+                    val fileName = AiEditingPromptBuilder.buildFileName(video.title, track, preset)
+                    FileSaver.saveToDownloads(
+                        context = this@MainActivity,
+                        fileName = fileName,
+                        mimeType = "text/plain",
+                        content = prompt
+                    )
+                }
+                Snackbar.make(
+                    binding.root,
+                    getString(R.string.msg_saved_format, saved.displayPath),
+                    Snackbar.LENGTH_LONG
+                ).setAction(getString(R.string.btn_open_file)) {
+                    openSavedFile(saved.uri, saved.mimeType)
+                }.show()
+            } catch (e: Exception) {
+                showSnackbar("Save failed: ${e.message ?: "Unknown error"}")
+            } finally {
+                setLoading(false)
+            }
+        }
     }
 
     private fun executeDownload(track: CaptionTrack) {
@@ -585,9 +886,13 @@ class MainActivity : AppCompatActivity() {
     private fun clearResults() {
         currentResult = null
         selectedTrack = null
+        cachedCuesKey = null
+        cachedCues = null
+        binding.aiPromptHintText.visibility = View.GONE
         binding.videoCard.visibility = View.GONE
         binding.optionsCard.visibility = View.GONE
         binding.directLinkCard.visibility = View.GONE
+        binding.aiEditingCard.visibility = View.GONE
         binding.tracksCard.visibility = View.GONE
     }
 
