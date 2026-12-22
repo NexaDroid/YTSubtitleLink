@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YT Subtitle Link</string>
+    <string name="app_tagline">Direct subtitle download links &amp; captions</string>
+    <string name="url_hint">Paste YouTube link or video ID</string>
+    <string name="btn_paste">Paste</string>
+    <string name="btn_clear">Clear</string>
+    <string name="btn_fetch">Get Subtitle Links</string>
+    <string name="btn_fetching">Fetching subtitles…</string>
+    <string name="label_options">Format &amp; Translation</string>
+    <string name="label_include_timestamps">Include timestamps in TXT</string>
+    <string name="label_translate">Translate subtitles (optional)</string>
+    <string name="translate_original">Original language (no translation)</string>
+    <string name="label_direct_link">Direct Subtitle Download Link</string>
+    <string name="btn_copy_link">Copy Link</string>
+    <string name="btn_open_link">Open</string>
+    <string name="btn_share_link">Share</string>
+    <string name="btn_download_file">Download File</string>
+    <string name="btn_preview">Preview</string>
+    <string name="label_available_tracks">Available Subtitles</string>
+    <string name="hint_filter_tracks">Filter languages…</string>
+    <string name="label_recent">Recent Videos</string>
+    <string name="badge_manual">Manual</string>
+    <string name="badge_auto">Auto</string>
+    <string name="error_invalid_url">Please enter a valid YouTube video URL or 11-character video ID.</string>
+    <string name="error_no_tracks">This video does not have any public subtitles or auto-captions available.</string>
+    <string name="msg_link_copied">Direct subtitle link copied to clipboard</string>
+    <string name="msg_preview_copied">Subtitle text copied to clipboard</string>
+    <string name="msg_clipboard_empty">Clipboard is empty</string>
+    <string name="msg_no_browser">No app available to open this link</string>
+    <string name="msg_saved_format">Saved to %1$s</string>
+    <string name="msg_downloading">Downloading %1$s…</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_copy_text">Copy Text</string>
+    <string name="btn_open_file">Open</string>
+    <string name="btn_share_file">Share</string>
+</resources>
