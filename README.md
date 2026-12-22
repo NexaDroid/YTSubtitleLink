@@ -4,8 +4,8 @@ Android app (`com.ytsub.downloader`) that extracts **direct YouTube subtitle dow
 
 ## Download APK
 
-- **Direct download:** [YTSubtitleLink-1.0.0.apk](https://github.com/HanimeExtensions/YTSubtitleLink/raw/main/releases/YTSubtitleLink-1.0.0.apk)
-- **Releases page:** [v1.0.0](https://github.com/HanimeExtensions/YTSubtitleLink/releases/tag/v1.0.0)
+- **Direct download:** [YTSubtitleLink-1.0.1.apk](https://github.com/NexaDroid/YTSubtitleLink/raw/main/releases/YTSubtitleLink-1.0.1.apk)
+- **Releases page:** [v1.0.1](https://github.com/NexaDroid/YTSubtitleLink/releases/tag/v1.0.1)
 - **Min Android:** 7.0 (API 24)
 - **Target Android:** 15 (API 35)
 - **Size:** 4.5 MB (APK Signature Scheme v2 verified; signed with debug keystore for sideloading)
@@ -38,4 +38,4 @@ Covers URL/ID extraction (`YouTubeUrlParserTest`), direct link & filename genera
 
 ## Signing Note
 
-The prebuilt `YTSubtitleLink-1.0.0.apk` is signed with the standard Android debug keystore so it can be sideloaded directly. Sign with your own release keystore if publishing to a store.
+The prebuilt `YTSubtitleLink-1.0.1.apk` is signed with the standard Android debug keystore so it can be sideloaded directly. Sign with your own release keystore if publishing to a store.
